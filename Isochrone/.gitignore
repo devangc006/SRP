@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+service-account*.json
+serviceAccount*.json
+*.pem
+*.key
+
+# Data & runtime
+data/osm/
+data/valhalla/
+data/osrm/
+pgdata/
+
+# Testing / caches / logs
+.coverage
+coverage/
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+*.log
+
+# IDE
+.vscode/
+.idea/

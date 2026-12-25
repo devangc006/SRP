@@ -1,0 +1,135 @@
+services:
+  # Optional local PostGIS (enable via: docker compose --profile local-db up -d postgis)
+  postgis:
+    image: docker.io/postgis/postgis:16-3.4
+    container_name: kochi-postgis
+    profiles: ["local-db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kochi_isochrone}
+      POSTGRES_USER: ${POSTGRES_USER:-kochi_police}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kochi_tactical_secret}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql/data
+      - ./backend/migrations:/docker-entrypoint-initdb.d:ro,Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kochi_police} -d ${POSTGRES_DB:-kochi_isochrone}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  valhalla:
+    image: ghcr.io/gis-ops/docker-valhalla/valhalla:latest
+    container_name: kochi-valhalla
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    environment:
+      serve_tiles: "True"
+      use_tiles_ignore_pbf: "True"
+      build_elevation: "False"
+      build_admins: "True"
+      build_time_zones: "True"
+      force_rebuild: "False"
+      server_threads: "2"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - ./data/valhalla:/custom_files:Z
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8002/status || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  # Optional OSRM services (enable via: docker compose --profile osrm up -d)
+  osrm-car:
+    image: docker.io/osrm/osrm-backend:latest
+    container_name: kochi-osrm-car
+    profiles: ["osrm"]
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data/osrm/car:/data:Z
+    command: osrm-routed --algorithm mld /data/kochi.osrm
+
+  osrm-foot:
+    image: docker.io/osrm/osrm-backend:latest
+    container_name: kochi-osrm-foot
+    profiles: ["osrm"]
+    restart: unless-stopped
+    ports:
+      - "5001:5000"
+    volumes:
+      - ./data/osrm/foot:/data:Z
+    command: osrm-routed --algorithm mld /data/kochi.osrm
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: kochi-backend
+    restart: unless-stopped
+    depends_on:
+      valhalla:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
+      DB_SSL_REQUIRE: ${DB_SSL_REQUIRE:-false}
+      DB_DISABLE_PREPARED_STATEMENTS: ${DB_DISABLE_PREPARED_STATEMENTS:-false}
+      ROUTING_ENGINE: ${ROUTING_ENGINE:-valhalla}
+      VALHALLA_URL: ${VALHALLA_URL:-http://valhalla:8002}
+      OSRM_CAR_URL: ${OSRM_CAR_URL:-http://osrm-car:5000}
+      OSRM_FOOT_URL: ${OSRM_FOOT_URL:-http://osrm-foot:5000}
+      TRAFFIC_MODE: ${TRAFFIC_MODE:-SIMULATED}
+      TOMTOM_API_KEY: ${TOMTOM_API_KEY:-}
+      TRAFFIC_POLL_INTERVAL_S: ${TRAFFIC_POLL_INTERVAL_S:-60}
+      HERE_API_KEY: ${HERE_API_KEY:-}
+      TELEMETRY_INTERVAL_S: ${TELEMETRY_INTERVAL_S:-5}
+      ISOCHRONE_RECOMPUTE_INTERVAL_S: ${ISOCHRONE_RECOMPUTE_INTERVAL_S:-30}
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-false}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      AUTH_EMAIL_DOMAIN: ${AUTH_EMAIL_DOMAIN:-kochi.police}
+      FCM_ENABLED: ${FCM_ENABLED:-false}
+      FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/app:/app/app:Z
+      - ./backend/migrations:/app/migrations:Z
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: kochi-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_WS_BASE_URL: ${VITE_WS_BASE_URL:-ws://localhost:8000}
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend/src:/app/src:Z
+      - ./frontend/index.html:/app/index.html:Z
+
+volumes:
+  postgis_data:
