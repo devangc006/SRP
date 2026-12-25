@@ -1,0 +1,215 @@
+{
+  "args": {
+    "shl_root": "../SHL_all",
+    "own_root": [],
+    "out_dir": "har_out_v3_shl",
+    "positions": [
+      "Hand",
+      "Bag",
+      "Hips",
+      "Torso"
+    ],
+    "stride": 64,
+    "decimation": "pairmean",
+    "trees": 200,
+    "train_max_per_class": 30000,
+    "own_weight": 5.0,
+    "own_cv": "auto",
+    "smooth_k": [
+      10
+    ],
+    "veto_disp_m": 3.0,
+    "veto_max_acc": 15.0,
+    "ablate": true,
+    "skip_shl_cv": false,
+    "max_sessions": null,
+    "include_rail": false,
+    "features_only": false,
+    "seed": 0,
+    "rebuild": false
+  },
+  "shl": [
+    {
+      "system": "motion (v2 base features)",
+      "windows": 367240,
+      "accuracy": 0.8835502668554623,
+      "macro_f1": 0.8847160051878019,
+      "still_rec": 0.8761662856659047,
+      "walk_rec": 0.9033126434332969,
+      "vehicle_rec": 0.8755373340006445,
+      "hand_still_rec": 0.8093350213219617
+    },
+    {
+      "system": "motion (v2 base features) +veto",
+      "windows": 367240,
+      "accuracy": 0.8835938350942163,
+      "macro_f1": 0.8849966018960546,
+      "still_rec": 0.8839217678435357,
+      "walk_rec": 0.8945977089405545,
+      "vehicle_rec": 0.8755373340006445,
+      "hand_still_rec": 0.8292244136460555
+    },
+    {
+      "system": "motion (v2 base features) smooth10",
+      "windows": 367240,
+      "accuracy": 0.9070417165886069,
+      "macro_f1": 0.9078330457214209,
+      "still_rec": 0.9152146304292609,
+      "walk_rec": 0.9076410608980255,
+      "vehicle_rec": 0.8999993144063788,
+      "hand_still_rec": 0.8803971215351812
+    },
+    {
+      "system": "motion (v2 base features) +veto smooth10",
+      "windows": 367240,
+      "accuracy": 0.9066468794248993,
+      "macro_f1": 0.9076073288345888,
+      "still_rec": 0.9223351113368894,
+      "walk_rec": 0.8990907418345906,
+      "vehicle_rec": 0.8992931529765047,
+      "hand_still_rec": 0.9008528784648188
+    },
+    {
+      "system": "motion",
+      "windows": 367240,
+      "accuracy": 0.8843780633917874,
+      "macro_f1": 0.8856737070793708,
+      "still_rec": 0.8826348319363305,
+      "walk_rec": 0.90256703237114,
+      "vehicle_rec": 0.872911510431307,
+      "hand_still_rec": 0.820329157782516
+    },
+    {
+      "system": "motion +veto",
+      "windows": 367240,
+      "accuracy": 0.8843344951530334,
+      "macro_f1": 0.8858508389564451,
+      "still_rec": 0.8901363136059606,
+      "walk_rec": 0.8938327313573027,
+      "vehicle_rec": 0.872911510431307,
+      "hand_still_rec": 0.8394522921108742
+    },
+    {
+      "system": "motion smooth10",
+      "windows": 367240,
+      "accuracy": 0.9082670733035617,
+      "macro_f1": 0.9091912035214706,
+      "still_rec": 0.9225383117432902,
+      "walk_rec": 0.9076604274191206,
+      "vehicle_rec": 0.8971403890058207,
+      "hand_still_rec": 0.8930237206823027
+    },
+    {
+      "system": "motion +veto smooth10",
+      "windows": 367240,
+      "accuracy": 0.9077742076026577,
+      "macro_f1": 0.9088539208318419,
+      "still_rec": 0.9295487257641182,
+      "walk_rec": 0.8989939092291156,
+      "vehicle_rec": 0.8963588122776106,
+      "hand_still_rec": 0.9133795309168443
+    },
+    {
+      "system": "motion+gps",
+      "windows": 367240,
+      "accuracy": 0.9299586101731837,
+      "macro_f1": 0.9277016948950351,
+      "still_rec": 0.9175175683684701,
+      "walk_rec": 0.910110292337636,
+      "vehicle_rec": 0.9540857951857616,
+      "hand_still_rec": 0.8647721215351812
+    },
+    {
+      "system": "motion+gps +veto",
+      "windows": 367240,
+      "accuracy": 0.9295637730094761,
+      "macro_f1": 0.9273292620329746,
+      "still_rec": 0.9230547794428923,
+      "walk_rec": 0.9023733671601902,
+      "vehicle_rec": 0.9540857951857616,
+      "hand_still_rec": 0.8806969616204691
+    },
+    {
+      "system": "motion+gps smooth10",
+      "windows": 367240,
+      "accuracy": 0.9390834331772138,
+      "macro_f1": 0.9370367227773025,
+      "still_rec": 0.941749216831767,
+      "walk_rec": 0.9080187080593778,
+      "vehicle_rec": 0.9589192302154821,
+      "hand_still_rec": 0.910147921108742
+    },
+    {
+      "system": "motion+gps +veto smooth10",
+      "windows": 367240,
+      "accuracy": 0.9382556366408888,
+      "macro_f1": 0.9361984872264512,
+      "still_rec": 0.9460248920497841,
+      "walk_rec": 0.9005916472194517,
+      "vehicle_rec": 0.9586312808945625,
+      "hand_still_rec": 0.9232409381663113
+    }
+  ],
+  "top_features": [
+    [
+      "std_a_mag",
+      0.06349925109348213
+    ],
+    [
+      "gps_speed_max15",
+      0.06196371539432156
+    ],
+    [
+      "gps_path15",
+      0.05083855418891969
+    ],
+    [
+      "logE_a_mag",
+      0.04745273643829536
+    ],
+    [
+      "gps_disp15",
+      0.04578223644406944
+    ],
+    [
+      "v_std",
+      0.04433974858926337
+    ],
+    [
+      "gps_speed_med10",
+      0.03948996190885391
+    ],
+    [
+      "logE_ax",
+      0.03647814085419629
+    ],
+    [
+      "gps_disp5",
+      0.036191278471911906
+    ],
+    [
+      "gps_disp10",
+      0.03045330041164135
+    ],
+    [
+      "std_gx",
+      0.028963802942578974
+    ],
+    [
+      "gps_disp_ratio10",
+      0.02804370175171313
+    ],
+    [
+      "logE_gx",
+      0.025826187851154345
+    ],
+    [
+      "max_a_mag",
+      0.024691645394129786
+    ],
+    [
+      "gps_speed_std15",
+      0.024527956616055547
+    ]
+  ]
+}

@@ -1,0 +1,45 @@
+
+# --- Secrets & Environment ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+
+# --- Python & ML Artifacts ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.joblib
+*.npz
+*.pkl
+*.zip
+
+# --- Datasets & Private Recordings ---
+SHL_all/
+SYNTH_test/
+SYNTH_test_results/
+OWN_DATA/
+OWN_TEST/
+Recordings/
+har_quick/
+**/har_golden*.json
+
+# --- Flutter / Android Build & Machine-Local ---
+recorder/build/
+recorder/.dart_tool/
+recorder/.flutter-plugins
+recorder/.flutter-plugins-dependencies
+recorder/.packages
+recorder/android/.gradle/
+recorder/android/local.properties
+recorder/android/captures/
+recorder/android/gradlew.bat.bak
+*.apk
+*.aab

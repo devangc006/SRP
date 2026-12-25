@@ -1,0 +1,539 @@
+{
+  "args": {
+    "shl_root": "../SHL_all",
+    "own_root": [
+      "OWN_DATA"
+    ],
+    "out_dir": "har_out_v3_final",
+    "positions": [
+      "Hand",
+      "Bag",
+      "Hips",
+      "Torso"
+    ],
+    "stride": 64,
+    "decimation": "pairmean",
+    "trees": 200,
+    "train_max_per_class": 30000,
+    "own_weight": 5.0,
+    "own_cv": "recording",
+    "smooth_k": [
+      10
+    ],
+    "veto_disp_m": 3.0,
+    "veto_max_acc": 15.0,
+    "ablate": true,
+    "skip_shl_cv": false,
+    "max_sessions": null,
+    "include_rail": false,
+    "features_only": false,
+    "seed": 0,
+    "rebuild": false
+  },
+  "shl": [
+    {
+      "system": "motion (v2 base features)",
+      "windows": 367240,
+      "accuracy": 0.8818184293649929,
+      "macro_f1": 0.8831692555577844,
+      "still_rec": 0.8862077724155448,
+      "walk_rec": 0.896795809084835,
+      "vehicle_rec": 0.8676598632926319,
+      "hand_still_rec": 0.8354211087420043
+    },
+    {
+      "system": "motion (v2 base features) +veto",
+      "windows": 367240,
+      "accuracy": 0.8818211523799151,
+      "macro_f1": 0.8833907854628601,
+      "still_rec": 0.8936499872999746,
+      "walk_rec": 0.8882939063241375,
+      "vehicle_rec": 0.8676598632926319,
+      "hand_still_rec": 0.853511460554371
+    },
+    {
+      "system": "motion (v2 base features) smooth10",
+      "windows": 367240,
+      "accuracy": 0.9066986167084196,
+      "macro_f1": 0.9077537882795883,
+      "still_rec": 0.9251291169249005,
+      "walk_rec": 0.9050943633740353,
+      "vehicle_rec": 0.8929102763627887,
+      "hand_still_rec": 0.908182302771855
+    },
+    {
+      "system": "motion (v2 base features) +veto smooth10",
+      "windows": 367240,
+      "accuracy": 0.9059443415749918,
+      "macro_f1": 0.9071379438306725,
+      "still_rec": 0.9313944627889256,
+      "walk_rec": 0.8965537275711477,
+      "vehicle_rec": 0.8919847249741188,
+      "hand_still_rec": 0.925606343283582
+    },
+    {
+      "system": "motion",
+      "windows": 367240,
+      "accuracy": 0.8807537305304433,
+      "macro_f1": 0.8823021101616667,
+      "still_rec": 0.8926509186351707,
+      "walk_rec": 0.8936681159279952,
+      "vehicle_rec": 0.8619762921725777,
+      "hand_still_rec": 0.8482142857142857
+    },
+    {
+      "system": "motion +veto",
+      "windows": 367240,
+      "accuracy": 0.8807183313364557,
+      "macro_f1": 0.8824775615889372,
+      "still_rec": 0.9,
+      "walk_rec": 0.8851371633856552,
+      "vehicle_rec": 0.8619762921725777,
+      "hand_still_rec": 0.8667377398720683
+    },
+    {
+      "system": "motion smooth10",
+      "windows": 367240,
+      "accuracy": 0.905478706023309,
+      "macro_f1": 0.9067110577345439,
+      "still_rec": 0.9303869274405215,
+      "walk_rec": 0.9027413310609949,
+      "vehicle_rec": 0.8872472730513715,
+      "hand_still_rec": 0.9184434968017058
+    },
+    {
+      "system": "motion +veto smooth10",
+      "windows": 367240,
+      "accuracy": 0.9046618015466725,
+      "macro_f1": 0.9060374527979785,
+      "still_rec": 0.9367030734061468,
+      "walk_rec": 0.8940070300471574,
+      "vehicle_rec": 0.8862600182367903,
+      "hand_still_rec": 0.9358009061833689
+    },
+    {
+      "system": "motion+gps",
+      "windows": 367240,
+      "accuracy": 0.9322622807972988,
+      "macro_f1": 0.9298614708452503,
+      "still_rec": 0.9237913809160951,
+      "walk_rec": 0.9098875773450437,
+      "vehicle_rec": 0.9549633550209449,
+      "hand_still_rec": 0.8748667377398721
+    },
+    {
+      "system": "motion+gps +veto",
+      "windows": 367240,
+      "accuracy": 0.9316741095741204,
+      "macro_f1": 0.9292530486326651,
+      "still_rec": 0.9282617898569131,
+      "walk_rec": 0.9026832314977099,
+      "vehicle_rec": 0.9549633550209449,
+      "hand_still_rec": 0.8871601812366737
+    },
+    {
+      "system": "motion+gps smooth10",
+      "windows": 367240,
+      "accuracy": 0.9401263478923865,
+      "macro_f1": 0.9380201599982211,
+      "still_rec": 0.9455676911353823,
+      "walk_rec": 0.9080671243621152,
+      "vehicle_rec": 0.9584187468719791,
+      "hand_still_rec": 0.914179104477612
+    },
+    {
+      "system": "motion+gps +veto smooth10",
+      "windows": 367240,
+      "accuracy": 0.9392577061322296,
+      "macro_f1": 0.9371117496985222,
+      "still_rec": 0.9489628312589958,
+      "walk_rec": 0.9012404256761337,
+      "vehicle_rec": 0.9583159078287936,
+      "hand_still_rec": 0.9241071428571429
+    }
+  ],
+  "own": [
+    {
+      "system": "own_User1/141226_1603_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.9745762711864406,
+      "macro_f1": 0.3290414878397711,
+      "still_rec": 0.9745762711864406,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/141226_1603_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1512_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.6186440677966102,
+      "macro_f1": 0.2547993019197208,
+      "still_rec": 0.6186440677966102,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1512_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 0.9491525423728814,
+      "macro_f1": 0.3246376811594203,
+      "still_rec": 0.9491525423728814,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1518_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1518_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1712_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.4491525423728814,
+      "macro_f1": 0.20662768031189083,
+      "still_rec": 0.4491525423728814,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1712_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1718_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.7627118644067796,
+      "macro_f1": 0.2884615384615385,
+      "still_rec": 0.7627118644067796,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1718_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1754_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": null,
+      "walk_rec": 1.0,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/221226_1754_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 0.711864406779661,
+      "macro_f1": 0.2772277227722772,
+      "still_rec": null,
+      "walk_rec": 0.711864406779661,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/221226_1853_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.9915254237288136,
+      "macro_f1": 0.33191489361702126,
+      "still_rec": 0.9915254237288136,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1853_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1912_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.01694915254237288,
+      "macro_f1": 0.011111111111111112,
+      "still_rec": 0.01694915254237288,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1912_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 0.5084745762711864,
+      "macro_f1": 0.2247191011235955,
+      "still_rec": 0.5084745762711864,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/221226_1921_Hips  SHL only",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": null,
+      "walk_rec": 1.0,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/221226_1921_Hips  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": null,
+      "walk_rec": 1.0,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/231226_2236_Hips  SHL only",
+      "windows": 118,
+      "accuracy": 0.8813559322033898,
+      "macro_f1": 0.3123123123123123,
+      "still_rec": 0.8813559322033898,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/231226_2236_Hips  SHL+own",
+      "windows": 118,
+      "accuracy": 0.847457627118644,
+      "macro_f1": 0.30581039755351686,
+      "still_rec": 0.847457627118644,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/231226_2241_Hips  SHL only",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": null,
+      "walk_rec": 1.0,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/231226_2241_Hips  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": null,
+      "walk_rec": 1.0,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/241226_1536_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.6864406779661016,
+      "macro_f1": 0.271356783919598,
+      "still_rec": 0.6864406779661016,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/241226_1536_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 0.940677966101695,
+      "macro_f1": 0.3231441048034935,
+      "still_rec": 0.940677966101695,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/241226_1607_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.059322033898305086,
+      "macro_f1": 0.037333333333333336,
+      "still_rec": 0.059322033898305086,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/241226_1607_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 0.2711864406779661,
+      "macro_f1": 0.14222222222222222,
+      "still_rec": 0.2711864406779661,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/241226_1611_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": null,
+      "walk_rec": 1.0,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/241226_1611_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": null,
+      "walk_rec": 1.0,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "0/118/0"
+    },
+    {
+      "system": "own_User1/241226_1705_Hand  SHL only",
+      "windows": 118,
+      "accuracy": 0.9576271186440678,
+      "macro_f1": 0.3261183261183261,
+      "still_rec": 0.9576271186440678,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/241226_1705_Hand  SHL+own",
+      "windows": 118,
+      "accuracy": 0.9830508474576272,
+      "macro_f1": 0.3304843304843305,
+      "still_rec": 0.9830508474576272,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/241226_1708_Hips  SHL only",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    },
+    {
+      "system": "own_User1/241226_1708_Hips  SHL+own",
+      "windows": 118,
+      "accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "still_rec": 1.0,
+      "walk_rec": null,
+      "vehicle_rec": null,
+      "true_still/walk/veh": "118/0/0"
+    }
+  ],
+  "top_features": [
+    [
+      "gps_speed_max15",
+      0.07127150825487845
+    ],
+    [
+      "gps_path15",
+      0.06338336917373437
+    ],
+    [
+      "std_a_mag",
+      0.06223911066682381
+    ],
+    [
+      "gps_disp15",
+      0.05693477065027458
+    ],
+    [
+      "gps_speed_med10",
+      0.04685696426726916
+    ],
+    [
+      "logE_a_mag",
+      0.04527579043620467
+    ],
+    [
+      "v_std",
+      0.04140750961215661
+    ],
+    [
+      "gps_disp5",
+      0.036309198102662026
+    ],
+    [
+      "gps_disp10",
+      0.03524788263517816
+    ],
+    [
+      "std_gx",
+      0.02963367474692171
+    ],
+    [
+      "logE_ax",
+      0.02802132547693456
+    ],
+    [
+      "mean_g_mag",
+      0.02663065371661953
+    ],
+    [
+      "gps_disp_ratio10",
+      0.025885293226634007
+    ],
+    [
+      "gps_speed_std15",
+      0.02561843713585189
+    ],
+    [
+      "max_a_mag",
+      0.021844232453173025
+    ]
+  ]
+}
