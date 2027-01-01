@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
 from .db import run_migrations
-from .routers import auth, operations, simulator, traffic, units, ws
+from .routers import auth, coverage, operations, simulator, traffic, units, ws
 from .runtime import TacticalRuntime
 
 
@@ -80,6 +80,10 @@ def create_app(use_memory_repo: bool = False, enable_background_loops: bool = Tr
             stop_event.set()
             for t in tasks:
                 t.cancel()
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+            await runtime.valhalla.aclose()
+            await runtime.osrm.aclose()
 
     app = FastAPI(
         title=settings.app_name,
@@ -100,6 +104,7 @@ def create_app(use_memory_repo: bool = False, enable_background_loops: bool = Tr
     )
 
     app.include_router(auth.router)
+    app.include_router(coverage.router)
     app.include_router(operations.router)
     app.include_router(units.router)
     app.include_router(traffic.router)

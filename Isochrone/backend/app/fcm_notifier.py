@@ -7,6 +7,7 @@ Safely no-ops when FCM_ENABLED=false or service account credentials are missing.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import time
@@ -115,27 +116,27 @@ class FcmNotifier:
 
         endpoint = f"https://fcm.googleapis.com/v1/projects/{settings.fcm_project_id.strip()}/messages:send"
         headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}
-        sent = 0
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            for tok in clean_tokens:
-                payload = {
-                    "message": {
-                        "token": tok,
-                        "notification": {"title": title, "body": body},
-                        "data": {
-                            "event_type": event_type,
-                            "operation_id": operation_id,
-                        },
-                        "android": {
-                            "priority": "high",
-                            "notification": {"channel_id": "dispatch_alerts"},
-                        },
-                    }
+        async def _send_one(client: httpx.AsyncClient, tok: str) -> bool:
+            payload = {
+                "message": {
+                    "token": tok,
+                    "notification": {"title": title, "body": body},
+                    "data": {
+                        "event_type": event_type,
+                        "operation_id": operation_id,
+                    },
+                    "android": {
+                        "priority": "high",
+                        "notification": {"channel_id": "dispatch_alerts"},
+                    },
                 }
-                try:
-                    resp = await client.post(endpoint, headers=headers, json=payload)
-                    if 200 <= resp.status_code < 300:
-                        sent += 1
-                except Exception:
-                    continue
-        return sent
+            }
+            try:
+                resp = await client.post(endpoint, headers=headers, json=payload)
+                return 200 <= resp.status_code < 300
+            except Exception:
+                return False
+
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            results = await asyncio.gather(*(_send_one(client, tok) for tok in clean_tokens))
+        return sum(1 for ok in results if ok)

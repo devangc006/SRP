@@ -87,6 +87,9 @@ async def control_simulator(
         runtime.simulator.clear_straggler(body.unit_id)
         for op in await runtime.repo.list_operations(active_only=True):
             await runtime.recompute_operation(op["id"])
+            state = await runtime.build_operation_state(op["id"])
+            if state:
+                await runtime.ws_manager.broadcast(f"op:{op['id']}", "operation_updated", state.model_dump(mode="json"))
         return {"unit_id": body.unit_id, "straggler_injected": False}
 
     raise HTTPException(status_code=400, detail=f"Unsupported simulator action: {body.action}")

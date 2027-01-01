@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import (
     badge_to_email,
-    is_admin_unit,
+    get_unit_role,
     require_authenticated_unit,
     sanitize_unit_profile,
     supabase_password_login,
@@ -32,16 +32,16 @@ class RefreshIn(BaseModel):
 
 
 def _enforce_portal_access(unit: dict, client: str) -> None:
-    admin = is_admin_unit(unit)
-    if client == "mobile" and admin:
+    role = get_unit_role(unit)
+    if client == "mobile" and role == "ADMIN":
         raise HTTPException(
             status_code=403,
             detail="Control Room accounts must sign in from the PC Web Console.",
         )
-    if client == "web" and not admin:
+    if client == "web" and role == "OFFICER":
         raise HTTPException(
             status_code=403,
-            detail="Only Control Room Admin accounts may access the PC Web Console.",
+            detail="Field Officer accounts must use the mobile app. Only Control Room Admin and Supervisory officers (SI/CI/ACP/DCP) may access the PC Web Portal.",
         )
 
 

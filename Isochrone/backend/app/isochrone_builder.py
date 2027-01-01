@@ -1,7 +1,7 @@
 import math
 from typing import Any, Optional
 
-from shapely import concave_hull
+from shapely import concave_hull, prepare
 from shapely.geometry import LineString, MultiPoint, MultiPolygon, Point, Polygon, mapping, shape
 from shapely.ops import unary_union
 
@@ -49,6 +49,12 @@ KOCHI_BRIDGE_CORRIDORS: list[Polygon] = [
     # Mattancherry / BOT Bridge (Willingdon Island -> Mattancherry/Thoppumpady)
     LineString([(76.266, 9.946), (76.258, 9.944), (76.250, 9.944)]).buffer(0.0018),
 ]
+
+_WATER_UNION = unary_union(KOCHI_WATER_BARRIERS)
+_BRIDGE_UNION = unary_union(KOCHI_BRIDGE_CORRIDORS)
+_EFFECTIVE_WATER = _WATER_UNION.difference(_BRIDGE_UNION)
+prepare(_BRIDGE_UNION)
+prepare(_EFFECTIVE_WATER)
 
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -250,13 +256,10 @@ class IsochroneBuilder:
         base_kmh = self._effective_speed_kmh(profile, siren_active)
         # Road tortuosity factor (~1.32 in island/coastal Kochi road layout)
         tortuosity = 1.32
-        water_union = unary_union(KOCHI_WATER_BARRIERS)
-        bridge_union = unary_union(KOCHI_BRIDGE_CORRIDORS)
-        effective_water = water_union.difference(bridge_union)
-
         reachable_pts: list[tuple[float, float]] = []
         spokes = 48
         dest_pt = Point(dest_lon, dest_lat)
+        dest_in_water = dest_pt.within(_EFFECTIVE_WATER)
 
         for i in range(spokes):
             angle = (2.0 * math.pi * i) / spokes
@@ -279,7 +282,7 @@ class IsochroneBuilder:
                 seg_line = LineString([(prev_lon, prev_lat), (cand_lon, cand_lat)])
 
                 # Stop if crossing open backwater without a bridge deck
-                if seg_line.intersects(effective_water) and not dest_pt.within(effective_water):
+                if not dest_in_water and seg_line.intersects(_EFFECTIVE_WATER):
                     break
 
                 seg_dist = haversine_m(prev_lat, prev_lon, cand_lat, cand_lon)
@@ -288,7 +291,7 @@ class IsochroneBuilder:
                 )
                 eff = TrafficPoller.effective_siren_factor(factor, siren_active) if profile == "car" else 1.0
                 # Extra bridge bottleneck penalty when crossing a bridge corridor
-                if seg_line.intersects(bridge_union):
+                if seg_line.intersects(_BRIDGE_UNION):
                     eff *= 1.12
 
                 seg_speed_ms = (base_kmh * 1000.0 / 3600.0) / max(0.5, eff)

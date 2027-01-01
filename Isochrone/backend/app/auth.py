@@ -27,8 +27,37 @@ def _b64url_to_int(segment: str) -> int:
     return int.from_bytes(_b64url_decode(segment), "big")
 
 
+SUPERVISOR_RANKS = {"SI", "CI", "ACP", "DCP"}
+CITY_WIDE_SUPERVISOR_RANKS = {"ACP", "DCP", "ADMIN"}
+
+
+def get_unit_role(unit: dict[str, Any]) -> str:
+    rank_up = str(unit.get("rank", "")).strip().upper()
+    if rank_up == "ADMIN":
+        return "ADMIN"
+    if rank_up in SUPERVISOR_RANKS:
+        return "SUPERVISOR"
+    return "OFFICER"
+
+
 def is_admin_unit(unit: dict[str, Any]) -> bool:
-    return str(unit.get("rank", "")).strip().upper() == "ADMIN"
+    return get_unit_role(unit) == "ADMIN"
+
+
+def is_supervisor_unit(unit: dict[str, Any]) -> bool:
+    return get_unit_role(unit) == "SUPERVISOR"
+
+
+def is_city_wide_viewer(unit: dict[str, Any]) -> bool:
+    return str(unit.get("rank", "")).strip().upper() in CITY_WIDE_SUPERVISOR_RANKS
+
+
+def can_view_zone(unit: Optional[dict[str, Any]], zone_id: str) -> bool:
+    if unit is None:
+        return True
+    if is_city_wide_viewer(unit):
+        return True
+    return is_supervisor_unit(unit) and str(unit.get("zone_id")) == str(zone_id)
 
 
 def badge_to_email(badge_no: str) -> str:
@@ -37,6 +66,9 @@ def badge_to_email(badge_no: str) -> str:
 
 
 def sanitize_unit_profile(unit: dict[str, Any]) -> dict[str, Any]:
+    role = get_unit_role(unit)
+    rank_up = str(unit.get("rank", "")).strip().upper()
+    scope = "CITY_WIDE" if rank_up in CITY_WIDE_SUPERVISOR_RANKS else ("ZONE" if role == "SUPERVISOR" else "UNIT")
     return {
         "unit_id": unit["unit_id"],
         "badge_no": unit.get("badge_no") or str(unit["callsign"]).upper(),
@@ -44,8 +76,18 @@ def sanitize_unit_profile(unit: dict[str, Any]) -> dict[str, Any]:
         "rank": unit["rank"],
         "station_id": unit["station_id"],
         "zone_id": unit["zone_id"],
+        "zone_name": unit.get("zone_name"),
+        "beat_id": unit.get("beat_id"),
+        "beat_name": unit.get("beat_name"),
         "profile_type": unit["profile_type"],
-        "role": "ADMIN" if is_admin_unit(unit) else "OFFICER",
+        "duty_status": unit.get("duty_status", "PATROLLING"),
+        "shift_label": unit.get("shift_label", "DAY"),
+        "role": role,
+        "scope": scope,
+        "public_key_registered": bool(unit.get("public_key_pem")),
+        "fcm_registered": bool(unit.get("fcm_token")),
+        "last_seen": unit.get("ts").isoformat() if hasattr(unit.get("ts"), "isoformat") else unit.get("ts"),
+        "active_operation_id": unit.get("active_operation_id"),
     }
 
 
@@ -259,6 +301,19 @@ async def require_admin(
     return unit
 
 
+async def require_supervisor_or_admin(
+    request: Request,
+    authorization: Optional[str] = Header(default=None),
+) -> Optional[dict[str, Any]]:
+    """Enforce Control Room Admin or Supervisory (SI/CI/ACP/DCP) access."""
+    unit = await get_current_unit(request, authorization)
+    if unit is None:
+        return None
+    if get_unit_role(unit) not in {"ADMIN", "SUPERVISOR"}:
+        raise HTTPException(status_code=403, detail="Supervisor or Admin access required")
+    return unit
+
+
 def assert_unit_access(current_unit: Optional[dict[str, Any]], target_unit_id: str) -> None:
     """Allow Admin or the exact owning officer unit; block cross-unit spoofing."""
     if current_unit is None:
@@ -274,6 +329,8 @@ async def verify_ws_token(
     *,
     expected_unit_id: Optional[str] = None,
     admin_only: bool = False,
+    allowed_roles: Optional[set[str]] = None,
+    expected_zone_id: Optional[str] = None,
 ) -> Optional[dict[str, Any]]:
     """Validate optional `?token=` query parameter for WebSocket connections."""
     settings = get_settings()
@@ -288,10 +345,17 @@ async def verify_ws_token(
     except Exception:
         await websocket.close(code=1008, reason="Invalid token")
         raise PermissionError("Invalid WS token")
-    if admin_only and not is_admin_unit(unit):
+    role = get_unit_role(unit)
+    if admin_only and role != "ADMIN":
         await websocket.close(code=1008, reason="Admin access required")
         raise PermissionError("Admin WS access required")
-    if expected_unit_id and not is_admin_unit(unit) and unit["unit_id"] != expected_unit_id:
+    if allowed_roles is not None and role not in allowed_roles:
+        await websocket.close(code=1008, reason="Role access forbidden")
+        raise PermissionError("Role WS access forbidden")
+    if expected_zone_id and not can_view_zone(unit, expected_zone_id):
+        await websocket.close(code=1008, reason="Zone access forbidden")
+        raise PermissionError("Zone WS access forbidden")
+    if expected_unit_id and role != "ADMIN" and unit["unit_id"] != expected_unit_id:
         await websocket.close(code=1008, reason="Unit access forbidden")
         raise PermissionError("Unit WS access forbidden")
     return unit

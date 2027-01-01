@@ -18,8 +18,11 @@ export function LoginPage({ onAuthenticated }) {
     setErrorMsg("");
     try {
       const session = await api.loginWeb(badgeNo, password);
-      if (session?.unit?.role !== "ADMIN") {
-        throw new Error("Only Control Room Admin accounts may access the PC Web Console.");
+      const role = session?.unit?.role;
+      if (role !== "ADMIN" && role !== "SUPERVISOR") {
+        throw new Error(
+          "Only Control Room Admin and Supervisory officers (SI/CI/ACP/DCP) may access the PC Web Portal."
+        );
       }
       authStorage.save(session);
       onAuthenticated(session.unit);
@@ -41,14 +44,14 @@ export function LoginPage({ onAuthenticated }) {
             Kochi City Police
           </h1>
           <p className="mt-1 text-xs font-mono text-slate-400">
-            Control Room • Tactical Convergence Console
+            Command Portal • Control Room & Station Supervisory Console
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-300">
-              Admin Badge No
+              Badge No
             </label>
             <div className="relative">
               <UserCheck className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
@@ -95,9 +98,9 @@ export function LoginPage({ onAuthenticated }) {
         </form>
 
         <p className="mt-6 text-center text-[11px] leading-relaxed text-slate-500">
-          Authorized Control Room Admin access only.
+          Authorized Control Room Admin & Station Officer (SI/CI/ACP/DCP) access.
           <br />
-          Field officers must sign in using the Kochi Police mobile app.
+          Field officers (CPO/SCPO/ASI) sign in using the Kochi Police mobile app.
         </p>
       </div>
     </div>

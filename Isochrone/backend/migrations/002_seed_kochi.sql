@@ -61,8 +61,8 @@ FROM (VALUES
     ('unit-pn-08', NOW(), ST_GeogFromText('SRID=4326;POINT(76.2981 9.9655)'), 0.0, 'SEED'),
     ('unit-vt-09', NOW(), ST_GeogFromText('SRID=4326;POINT(76.3186 9.9672)'), 0.0, 'SEED'),
     ('unit-pl-10', NOW(), ST_GeogFromText('SRID=4326;POINT(76.3061 10.0014)'), 0.0, 'SEED'),
-    ('unit-kk-11', NOW(), ST_GeogFromText('SRID=4326;POINT(76.3419 10.0159)'), 0.0, 'SEED'),
-    ('unit-ed-12', NOW(), ST_GeogFromText('SRID=4326;POINT(76.3125 10.0261)'), 0.0, 'SEED'),
+    ('unit-kk-11', NOW(), ST_GeogFromText('SRID=4326;POINT(76.3419 10.0089)'), 0.0, 'SEED'),
+    ('unit-ed-12', NOW(), ST_GeogFromText('SRID=4326;POINT(76.3073 10.0251)'), 0.0, 'SEED'),
     ('unit-kl-13', NOW(), ST_GeogFromText('SRID=4326;POINT(76.3219 10.0553)'), 0.0, 'SEED'),
     ('unit-cmd-00',NOW(), ST_GeogFromText('SRID=4326;POINT(76.2764 9.9798)'), 0.0, 'SEED')
 ) AS v(unit_id, ts, geom, speed_kmh, source)
