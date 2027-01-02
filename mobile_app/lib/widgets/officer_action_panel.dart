@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../models/tactical_models.dart';
 import '../services/auth_service.dart';
 import '../services/gps_service.dart';
+import '../services/har_service.dart';
 import '../theme/tactical_theme.dart';
+import 'movement_health_card.dart';
 import 'status_badge.dart';
 
 /// Officer-only tactical action panel (locked to signed-in unit, real GPS only).
@@ -17,6 +19,7 @@ class OfficerActionPanel extends StatelessWidget {
     required this.gpsStatus,
     this.gpsDetail,
     this.lastFix,
+    this.harSnapshot,
     required this.onToggleWs,
     required this.onAcknowledge,
     required this.onAcceptReroute,
@@ -32,6 +35,7 @@ class OfficerActionPanel extends StatelessWidget {
   final GpsStatus gpsStatus;
   final String? gpsDetail;
   final GpsFix? lastFix;
+  final HarSnapshot? harSnapshot;
   final VoidCallback onToggleWs;
   final VoidCallback onAcknowledge;
   final VoidCallback onAcceptReroute;
@@ -331,6 +335,11 @@ class OfficerActionPanel extends StatelessWidget {
         ),
 
         const SizedBox(height: 12),
+
+        if (harSnapshot != null) ...[
+          MovementHealthCard(snapshot: harSnapshot!),
+          const SizedBox(height: 12),
+        ],
 
         // Quantized nearby peers card
         Card(

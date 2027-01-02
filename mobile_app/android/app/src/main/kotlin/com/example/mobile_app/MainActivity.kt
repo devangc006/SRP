@@ -1,10 +1,14 @@
 package com.example.mobile_app
 
+import android.content.Intent
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.example.mobile_app.har.DutyHarService
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -14,8 +18,12 @@ import java.security.spec.ECGenParameterSpec
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val TEE_CHANNEL = "com.example.mobile_app/tee"
+        private const val HAR_CMD_CHANNEL = "com.example.mobile_app/har_commands"
+        private const val HAR_EVENT_CHANNEL = "com.example.mobile_app/har_status"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     }
+
+    private var harEventSink: EventChannel.EventSink? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -53,6 +61,68 @@ class MainActivity : FlutterFragmentActivity() {
                     result.error("TEE_ERROR", e.message ?: "Keystore operation failed", null)
                 }
             }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, HAR_EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    harEventSink = events
+                    DutyHarService.snapshotListener = { snapshot ->
+                        harEventSink?.success(snapshot)
+                    }
+                    events?.success(DutyHarService.getCurrentSnapshot())
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    harEventSink = null
+                    DutyHarService.snapshotListener = null
+                }
+            })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HAR_CMD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "setMode" -> {
+                            val mode = call.argument<String>("mode") ?: "OFF"
+                            if (mode == "OFF") {
+                                stopService(Intent(this, DutyHarService::class.java))
+                            } else {
+                                val intent = Intent(this, DutyHarService::class.java).apply {
+                                    action = DutyHarService.ACTION_SET_MODE
+                                    putExtra(DutyHarService.EXTRA_MODE, mode)
+                                }
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    startForegroundService(intent)
+                                } else {
+                                    startService(intent)
+                                }
+                            }
+                            result.success(true)
+                        }
+
+                        "feedGps" -> {
+                            val tMs = (call.argument<Number>("tMs"))?.toDouble()
+                            val accuracyM = (call.argument<Number>("accuracyM"))?.toDouble()
+                            val lat = (call.argument<Number>("lat"))?.toDouble()
+                            val lon = (call.argument<Number>("lon"))?.toDouble()
+                            if (tMs != null && accuracyM != null && lat != null && lon != null) {
+                                DutyHarService.feedExternalGps(tMs, accuracyM, lat, lon)
+                            }
+                            result.success(true)
+                        }
+
+                        else -> result.notImplemented()
+                    }
+                } catch (e: Exception) {
+                    result.error("HAR_ERROR", e.message ?: "HAR service error", null)
+                }
+            }
+    }
+
+    override fun onDestroy() {
+        DutyHarService.snapshotListener = null
+        harEventSink = null
+        super.onDestroy()
     }
 
     private fun ensureKeyPair(alias: String): KeyStore {

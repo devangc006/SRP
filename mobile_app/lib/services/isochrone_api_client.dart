@@ -175,18 +175,39 @@ class IsochroneApiClient {
     required double speedKmh,
     String source = 'FLUTTER_GPS',
     bool sirenActive = true,
+    String? activity,
+    double? activityConfidence,
+    double? gpsAccuracyM,
+    int? batteryPct,
+    String? sensorHealth,
   }) async {
+    final payload = <String, dynamic>{
+      'unit_id': unitId,
+      'lat': lat,
+      'lon': lon,
+      'speed_kmh': speedKmh,
+      'source': source,
+      'siren_active': sirenActive,
+    };
+    if (activity != null && activity.isNotEmpty) {
+      payload['activity'] = activity;
+    }
+    if (activityConfidence != null) {
+      payload['activity_confidence'] = activityConfidence;
+    }
+    if (gpsAccuracyM != null) {
+      payload['gps_accuracy_m'] = gpsAccuracyM;
+    }
+    if (batteryPct != null && batteryPct >= 0) {
+      payload['battery_pct'] = batteryPct;
+    }
+    if (sensorHealth != null && sensorHealth.isNotEmpty) {
+      payload['sensor_health'] = sensorHealth;
+    }
     await _requestJson(
       'POST',
       '/api/v1/units/telemetry',
-      body: {
-        'unit_id': unitId,
-        'lat': lat,
-        'lon': lon,
-        'speed_kmh': speedKmh,
-        'source': source,
-        'siren_active': sirenActive,
-      },
+      body: payload,
     );
   }
 

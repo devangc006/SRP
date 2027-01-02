@@ -8,6 +8,7 @@ import 'screens/login_screen.dart';
 import 'screens/officer_screen.dart';
 import 'services/auth_service.dart';
 import 'services/gps_service.dart';
+import 'services/har_service.dart';
 import 'services/isochrone_api_client.dart';
 import 'services/push_notification_service.dart';
 import 'services/tee_signing_service.dart';
@@ -116,11 +117,14 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
     accessToken: widget.session.accessToken,
   );
   final GpsService _gps = GpsService();
+  final HarService _har = HarService();
   final TeeSigningService _tee = TeeSigningService();
   final PushNotificationService _push = PushNotificationService();
 
   OperationState? _operation;
   UnitSnapshot? _unit;
+  String? _dutyStatus;
+  HarSnapshot _harSnapshot = const HarSnapshot();
   List<PeerSnapshot> _peers = const [];
   bool _wsConnected = false;
   bool _manualDisconnect = false;
@@ -143,6 +147,10 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _har.listen((snap) {
+      if (!mounted) return;
+      setState(() => _harSnapshot = snap);
+    });
     _syncTacticalView();
     _connectUnitWs();
     _startGps();
@@ -195,6 +203,7 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
     _wsReconnectTimer?.cancel();
     _disconnectWs();
     _gps.stop();
+    _har.dispose();
     _push.stop();
     _api.dispose();
     super.dispose();
@@ -259,6 +268,22 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
     }
   }
 
+  void _syncHarMode() {
+    final canStart = _gpsStatus == GpsStatus.tracking;
+    if (!canStart) {
+      if (_gpsStatus == GpsStatus.permissionDenied ||
+          _gpsStatus == GpsStatus.serviceDisabled) {
+        _har.setMode(HarDutyMode.off);
+      }
+      return;
+    }
+    final targetMode = resolveHarDutyMode(
+      hasActiveOperation: _operation != null,
+      dutyStatus: _dutyStatus,
+    );
+    _har.setMode(targetMode);
+  }
+
   Future<void> _startGps() async {
     await _gps.start(
       onStatus: (status, detail) {
@@ -267,10 +292,12 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
           _gpsStatus = status;
           _gpsDetail = detail;
         });
+        _syncHarMode();
       },
       onFix: (fix) {
         if (!mounted) return;
         setState(() => _lastFix = fix);
+        _har.feedGps(fix);
         _maybeSendTelemetry(fix);
       },
     );
@@ -283,6 +310,7 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
       return;
     }
     _lastTelemetrySent = now;
+    final harActive = _harSnapshot.sensorHealth != 'OFF';
     try {
       await _api.postTelemetry(
         unitId: _officer.unitId,
@@ -291,6 +319,12 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
         speedKmh: fix.speedKmh,
         source: 'FLUTTER_GPS',
         sirenActive: true,
+        activity: harActive ? _harSnapshot.activity : null,
+        activityConfidence:
+            harActive && _harSnapshot.hasPrediction ? _harSnapshot.confidence : null,
+        gpsAccuracyM: fix.accuracyM,
+        batteryPct: _harSnapshot.batteryPct >= 0 ? _harSnapshot.batteryPct : null,
+        sensorHealth: harActive ? _harSnapshot.sensorHealth : null,
       );
       await _syncTacticalView();
     } on ApiException catch (e) {
@@ -321,6 +355,9 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
     final rawOp = json['active_operation'];
     final rawUnit = json['unit'];
     final rawPeers = json['peers'];
+    final dutyStatus = rawUnit is Map<String, dynamic>
+        ? rawUnit['duty_status']?.toString()
+        : null;
 
     final peers = <PeerSnapshot>[];
     if (rawPeers is List) {
@@ -336,8 +373,10 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
       setState(() {
         _operation = null;
         _unit = null;
+        _dutyStatus = dutyStatus;
         _peers = peers;
       });
+      _syncHarMode();
       return;
     }
 
@@ -363,8 +402,10 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
     setState(() {
       _operation = opState;
       _unit = unitSnap;
+      _dutyStatus = dutyStatus;
       _peers = peers;
     });
+    _syncHarMode();
   }
 
   Future<void> _syncTacticalView() async {
@@ -540,6 +581,7 @@ class _OfficerHomeShellState extends State<OfficerHomeShell> with WidgetsBinding
         gpsStatus: _gpsStatus,
         gpsDetail: _gpsDetail,
         lastFix: _lastFix,
+        harSnapshot: _harSnapshot,
         onToggleWs: _toggleWs,
         onAcknowledge: _acknowledge,
         onAcceptReroute: _acceptReroute,
