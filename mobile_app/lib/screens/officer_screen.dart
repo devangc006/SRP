@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../models/tactical_models.dart';
 import '../services/auth_service.dart';
 import '../services/gps_service.dart';
+import '../services/har_service.dart';
 import '../theme/tactical_theme.dart';
+import '../widgets/movement_health_card.dart';
 import '../widgets/officer_action_panel.dart';
 import '../widgets/status_badge.dart';
 import '../widgets/tactical_map_view.dart';
@@ -19,6 +21,7 @@ class OfficerScreen extends StatelessWidget {
     required this.gpsStatus,
     this.gpsDetail,
     this.lastFix,
+    this.harSnapshot,
     required this.onToggleWs,
     required this.onAcknowledge,
     required this.onAcceptReroute,
@@ -36,6 +39,7 @@ class OfficerScreen extends StatelessWidget {
   final GpsStatus gpsStatus;
   final String? gpsDetail;
   final GpsFix? lastFix;
+  final HarSnapshot? harSnapshot;
   final VoidCallback onToggleWs;
   final VoidCallback onAcknowledge;
   final VoidCallback onAcceptReroute;
@@ -105,6 +109,10 @@ class OfficerScreen extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: TacticalColors.amber, fontSize: 11),
                     ),
+                  if (harSnapshot != null) ...[
+                    const SizedBox(height: 14),
+                    MovementHealthCard(snapshot: harSnapshot!),
+                  ],
                   const SizedBox(height: 18),
                   Row(
                     children: [
@@ -147,6 +155,7 @@ class OfficerScreen extends StatelessWidget {
       gpsStatus: gpsStatus,
       gpsDetail: gpsDetail,
       lastFix: lastFix,
+      harSnapshot: harSnapshot,
       onToggleWs: onToggleWs,
       onAcknowledge: onAcknowledge,
       onAcceptReroute: onAcceptReroute,
