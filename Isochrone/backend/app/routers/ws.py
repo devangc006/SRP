@@ -1,6 +1,7 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
 
-from ..auth import verify_ws_token
+from ..auth import is_city_wide_viewer, verify_ws_token
 from ..schemas import TelemetryIn
 
 router = APIRouter(tags=["WebSockets"])
@@ -9,7 +10,7 @@ router = APIRouter(tags=["WebSockets"])
 @router.websocket("/ws/v1/operations/{op_id}")
 async def ws_operation(websocket: WebSocket, op_id: str):
     try:
-        await verify_ws_token(websocket, admin_only=True)
+        await verify_ws_token(websocket, allowed_roles={"ADMIN", "SUPERVISOR"})
     except PermissionError:
         return
     runtime = websocket.app.state.runtime
@@ -35,13 +36,59 @@ async def ws_operation(websocket: WebSocket, op_id: str):
 @router.websocket("/ws/v1/zones/{zone_id}")
 async def ws_zone(websocket: WebSocket, zone_id: str):
     try:
-        await verify_ws_token(websocket, admin_only=True)
+        await verify_ws_token(
+            websocket,
+            allowed_roles={"ADMIN", "SUPERVISOR"},
+            expected_zone_id=zone_id,
+        )
     except PermissionError:
         return
     runtime = websocket.app.state.runtime
     topic = f"zone:{zone_id}"
     await runtime.ws_manager.connect(websocket, topic)
     try:
+        cov = await runtime.build_coverage_snapshot(zone_filter=zone_id, include_recommendations=False)
+        units = await runtime.repo.list_units_with_positions(zone_id=zone_id)
+        await websocket.send_json(
+            {
+                "version": "1.0",
+                "event": "zone_snapshot",
+                "topic": topic,
+                "payload": jsonable_encoder({
+                    "zone_id": zone_id,
+                    "units": units,
+                    "coverage": cov.model_dump(mode="json"),
+                }),
+            }
+        )
+        while True:
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        runtime.ws_manager.disconnect(websocket, topic)
+
+
+@router.websocket("/ws/v1/coverage")
+async def ws_coverage(websocket: WebSocket):
+    try:
+        unit = await verify_ws_token(websocket, allowed_roles={"ADMIN", "SUPERVISOR"})
+        if unit is not None and not is_city_wide_viewer(unit):
+            await websocket.close(code=1008, reason="City-wide coverage access required")
+            return
+    except PermissionError:
+        return
+    runtime = websocket.app.state.runtime
+    topic = "coverage"
+    await runtime.ws_manager.connect(websocket, topic)
+    try:
+        cov = await runtime.build_coverage_snapshot(include_recommendations=True)
+        await websocket.send_json(
+            {
+                "version": "1.0",
+                "event": "coverage_snapshot",
+                "topic": topic,
+                "payload": cov.model_dump(mode="json"),
+            }
+        )
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:

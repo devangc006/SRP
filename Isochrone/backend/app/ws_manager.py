@@ -1,3 +1,4 @@
+import asyncio
 from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -47,15 +48,20 @@ class WsManager:
             "ts": datetime.now(timezone.utc).isoformat(),
             "payload": payload,
         }
-        stale: list[WebSocket] = []
-        for ws in sockets:
-            try:
-                await ws.send_json(message)
-            except Exception:
-                stale.append(ws)
+        results = await asyncio.gather(
+            *(ws.send_json(message) for ws in sockets),
+            return_exceptions=True,
+        )
+        stale = [ws for ws, res in zip(sockets, results) if isinstance(res, Exception)]
+        if not stale:
+            return
+        topic_set = self._topics.get(topic)
         for ws in stale:
-            self._topics[topic].discard(ws)
+            if topic_set is not None:
+                topic_set.discard(ws)
             for uid, u_sockets in list(self._unit_sockets.items()):
                 u_sockets.discard(ws)
                 if not u_sockets:
                     self._unit_sockets.pop(uid, None)
+        if topic_set is not None and not topic_set:
+            self._topics.pop(topic, None)

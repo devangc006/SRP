@@ -186,3 +186,83 @@ class OperationStateOut(BaseModel):
     euclidean_circle_geojson: Optional[dict[str, Any]] = None
     summary: ConvergenceSummaryOut
     units: list[UnitSnapshotOut] = Field(default_factory=list)
+
+
+class DutyStatus(str, Enum):
+    PATROLLING = "PATROLLING"
+    ON_OPERATION = "ON_OPERATION"
+    RESERVE = "RESERVE"
+    OFF_DUTY = "OFF_DUTY"
+
+
+class DutyStatusUpdateIn(BaseModel):
+    duty_status: DutyStatus
+
+
+class OperationStatusUpdateIn(BaseModel):
+    status: str = Field(..., pattern="^(ACTIVE|PAUSED|COMPLETED|CANCELLED)$")
+
+
+class ReserveAssignIn(BaseModel):
+    unit_id: str
+    operation_id: Optional[str] = None
+
+
+class ReserveCandidateOut(BaseModel):
+    unit_id: str
+    callsign: str
+    rank: str
+    zone_id: str
+    station_id: str
+    beat_id: Optional[str] = None
+    duty_status: str
+    eta_s: float
+    distance_m: float
+    source: str = "straight_line"
+    would_leave_beat_empty: bool = False
+
+
+class BeatCoverageOut(BaseModel):
+    id: str
+    name: str
+    zone_id: str
+    station_id: str
+    priority: int = 1
+    covered: bool
+    area_km2: float = 0.0
+    centroid_lat: float
+    centroid_lon: float
+    boundary: dict[str, Any]
+    available_unit_ids: list[str] = Field(default_factory=list)
+    pulled_unit_callsigns: list[str] = Field(default_factory=list)
+    covering_unit_id: Optional[str] = None
+    covering_unit_callsign: Optional[str] = None
+    cover_assignment_id: Optional[int] = None
+    recommendations: list[ReserveCandidateOut] = Field(default_factory=list)
+
+
+class ZoneCoverageOut(BaseModel):
+    zone_id: str
+    zone_name: str
+    total_beats: int
+    covered_beats: int
+    uncovered_beats: int
+    coverage_pct: float
+    total_units: int
+    patrolling_units: int
+    on_operation_units: int
+    reserve_units: int
+    off_duty_units: int
+    offline_units: int
+
+
+class CoverageSnapshotOut(BaseModel):
+    total_beats: int
+    covered_beats: int
+    uncovered_beats: int
+    coverage_pct: float
+    vacuum_geojson: Optional[dict[str, Any]] = None
+    beats_geojson: Optional[dict[str, Any]] = None
+    beats: list[BeatCoverageOut] = Field(default_factory=list)
+    zones: list[ZoneCoverageOut] = Field(default_factory=list)
+    updated_at: datetime

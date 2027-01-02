@@ -86,7 +86,36 @@ export const api = {
       { allowUnauthorized: true }
     ),
   me: () => request("/api/v1/auth/me", {}, { allowUnauthorized: true }),
-  getUnits: () => request("/api/v1/units"),
+  getZones: () => request("/api/v1/zones"),
+  getBeats: (zoneId = "") =>
+    request(zoneId ? `/api/v1/beats?zone_id=${encodeURIComponent(zoneId)}` : "/api/v1/beats"),
+  getCoverage: (zoneId = "", includeRecommendations = true) => {
+    const params = new URLSearchParams({ include_recommendations: String(includeRecommendations) });
+    if (zoneId) params.set("zone_id", zoneId);
+    return request(`/api/v1/coverage?${params.toString()}`);
+  },
+  assignReserve: (beatId, unitId, operationId = null) =>
+    request(`/api/v1/coverage/beats/${encodeURIComponent(beatId)}/assign-reserve`, {
+      method: "POST",
+      body: JSON.stringify({ unit_id: unitId, operation_id: operationId }),
+    }),
+  releaseCover: (beatId) =>
+    request(`/api/v1/coverage/beats/${encodeURIComponent(beatId)}/release-cover`, {
+      method: "POST",
+    }),
+  getDashboardOverview: () => request("/api/v1/dashboard/overview"),
+  getUnits: (zoneId = "", stationId = "") => {
+    const params = new URLSearchParams();
+    if (zoneId) params.set("zone_id", zoneId);
+    if (stationId) params.set("station_id", stationId);
+    const qs = params.toString();
+    return request(qs ? `/api/v1/units?${qs}` : "/api/v1/units");
+  },
+  updateDutyStatus: (unitId, dutyStatus) =>
+    request(`/api/v1/units/${encodeURIComponent(unitId)}/duty-status`, {
+      method: "PATCH",
+      body: JSON.stringify({ duty_status: dutyStatus }),
+    }),
   getOperations: (activeOnly = false) => request(`/api/v1/operations?active_only=${activeOnly}`),
   getOperation: (opId, viewerRank = "Admin", viewerZoneId = "") => {
     const params = new URLSearchParams({ viewer_rank: viewerRank });
@@ -95,6 +124,11 @@ export const api = {
   },
   createOperation: (payload) =>
     request("/api/v1/operations", { method: "POST", body: JSON.stringify(payload) }),
+  updateOperationStatus: (opId, status) =>
+    request(`/api/v1/operations/${opId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    }),
   relocateOperation: (opId, payload) =>
     request(`/api/v1/operations/${opId}/relocate`, { method: "PUT", body: JSON.stringify(payload) }),
   recalculateOperation: (opId) =>

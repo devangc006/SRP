@@ -63,7 +63,7 @@ async def _find_existing_user_by_email(
         page += 1
 
 
-async def _create_or_get_user(
+async def _create_or_update_user(
     client: httpx.AsyncClient,
     base_url: str,
     headers: dict[str, str],
@@ -71,10 +71,22 @@ async def _create_or_get_user(
     email: str,
     password: str,
     metadata: dict[str, Any],
+    reset_password: bool = False,
 ) -> tuple[str, bool]:
     existing = await _find_existing_user_by_email(client, base_url, headers, email)
     if existing and existing.get("id"):
-        return str(existing["id"]), False
+        uid = str(existing["id"])
+        # Keep role/rank/zone metadata in sync (e.g., SI/CI/ACP promoted to SUPERVISOR)
+        payload: dict[str, Any] = {"user_metadata": metadata}
+        if reset_password:
+            payload["password"] = password
+        resp = await client.put(
+            f"{base_url}/auth/v1/admin/users/{uid}",
+            headers=headers,
+            json=payload,
+        )
+        resp.raise_for_status()
+        return uid, False
 
     resp = await client.post(
         f"{base_url}/auth/v1/admin/users",
@@ -103,9 +115,15 @@ async def main() -> None:
 
     officer_pw_override = os.getenv("DEFAULT_OFFICER_PASSWORD", "").strip()
     admin_pw_override = os.getenv("DEFAULT_ADMIN_PASSWORD", "").strip()
+    reset_passwords = (
+        "--reset-passwords" in sys.argv
+        or os.getenv("RESET_EXISTING_PASSWORDS", "0").strip().lower() in {"1", "true", "yes"}
+    )
     email_domain = os.getenv("AUTH_EMAIL_DOMAIN", "kochi.police").strip().lstrip("@")
 
-    await run_migrations()
+    run_mig = "--migrate" in sys.argv
+    if run_mig:
+        await run_migrations()
     repo = SpatialRepository(use_memory=False)
     units = await repo.list_units_with_positions()
 
@@ -124,15 +142,21 @@ async def main() -> None:
             unit_id = u["unit_id"]
             badge_no = str(u.get("badge_no") or u["callsign"]).upper()
             rank = str(u["rank"])
-            is_admin = rank.upper() == "ADMIN"
+            rank_up = rank.upper()
+            if rank_up == "ADMIN":
+                role = "ADMIN"
+            elif rank_up in {"SI", "CI", "ACP", "DCP"}:
+                role = "SUPERVISOR"
+            else:
+                role = "OFFICER"
             email = f"{badge_no.lower()}@{email_domain}"
 
-            if is_admin:
+            if role == "ADMIN":
                 pw = admin_pw_override or f"Adm-{secrets.token_urlsafe(9)}"
             else:
                 pw = officer_pw_override or f"Kch-{secrets.token_urlsafe(9)}"
 
-            auth_id, created = await _create_or_get_user(
+            auth_id, created = await _create_or_update_user(
                 client,
                 supabase_url,
                 headers,
@@ -143,13 +167,14 @@ async def main() -> None:
                     "badge_no": badge_no,
                     "rank": rank,
                     "zone_id": u["zone_id"],
-                    "role": "ADMIN" if is_admin else "OFFICER",
+                    "role": role,
                 },
+                reset_password=reset_passwords,
             )
             await repo.link_unit_auth_user(unit_id, auth_id, email)
-            status = "CREATED" if created else "LINKED"
-            shown_pw = pw if created else "(unchanged - existing user)"
-            print(f"{badge_no:<14} {('ADMIN' if is_admin else 'OFFICER'):<8} {rank:<6} {u['zone_id']:<14} {status:<10} {shown_pw}")
+            status = "CREATED" if created else ("PW_RESET" if reset_passwords else "UPDATED")
+            shown_pw = pw if (created or reset_passwords) else "(unchanged - existing user)"
+            print(f"{badge_no:<14} {role:<10} {rank:<6} {u['zone_id']:<14} {status:<10} {shown_pw}")
 
     print("\nDone! Next steps:")
     print("  1. Save these credentials securely (passwords are not stored in the repo).")

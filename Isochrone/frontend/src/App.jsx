@@ -1,12 +1,26 @@
 import React, { useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { api, authStorage } from "./api/client";
+import { PortalShell } from "./components/PortalShell";
 import { AdminDashboard } from "./pages/AdminDashboard";
+import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
+import { OperationsPage } from "./pages/OperationsPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { StationOverviewPage } from "./pages/StationOverviewPage";
+
+function isWebRole(role) {
+  return role === "ADMIN" || role === "SUPERVISOR";
+}
+
+function defaultHome(user) {
+  return user?.role === "ADMIN" ? "/dashboard" : "/station";
+}
 
 export function App() {
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
+  const [uncoveredCount, setUncoveredCount] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -19,7 +33,7 @@ export function App() {
       }
       try {
         const res = await api.me();
-        if (res?.unit?.role === "ADMIN") {
+        if (isWebRole(res?.unit?.role)) {
           if (active) setUser(res.unit);
         } else {
           authStorage.clear();
@@ -29,7 +43,7 @@ export function App() {
         if (err.status === 401 && refresh) {
           try {
             const refreshed = await api.refreshWebSession(refresh);
-            if (refreshed?.unit?.role === "ADMIN") {
+            if (isWebRole(refreshed?.unit?.role)) {
               authStorage.save(refreshed);
               if (active) setUser(refreshed.unit);
             } else {
@@ -61,15 +75,18 @@ export function App() {
   function handleLogout() {
     authStorage.clear();
     setUser(null);
+    setUncoveredCount(0);
   }
 
   if (checking) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-tactical-bg font-mono text-xs text-cyan-300">
-        Verifying Control Room session...
+        Verifying Command Portal session...
       </div>
     );
   }
+
+  const isAdmin = user?.role === "ADMIN";
 
   return (
     <BrowserRouter>
@@ -78,24 +95,85 @@ export function App() {
           path="/login"
           element={
             user ? (
-              <Navigate to="/admin" replace />
+              <Navigate to={defaultHome(user)} replace />
             ) : (
               <LoginPage onAuthenticated={(u) => setUser(u)} />
             )
           }
         />
-        <Route
-          path="/admin"
-          element={
-            user ? (
-              <AdminDashboard user={user} onLogout={handleLogout} />
-            ) : (
-              <Navigate to="/login" replace />
-            )
-          }
-        />
-        {/* Officers use the Android mobile app; PC Web is Control Room Admin only. */}
-        <Route path="*" element={<Navigate to={user ? "/admin" : "/login"} replace />} />
+
+        {user ? (
+          <Route
+            element={
+              <PortalShell
+                user={user}
+                onLogout={handleLogout}
+                uncoveredCount={uncoveredCount}
+              />
+            }
+          >
+            <Route
+              path="/dashboard"
+              element={
+                isAdmin ? (
+                  <DashboardPage onCoverageCountChange={setUncoveredCount} />
+                ) : (
+                  <Navigate to="/station" replace />
+                )
+              }
+            />
+            <Route
+              path="/operations"
+              element={<OperationsPage user={user} />}
+            />
+            <Route
+              path="/operations/:opId"
+              element={
+                isAdmin ? (
+                  <AdminDashboard onCoverageCountChange={setUncoveredCount} />
+                ) : (
+                  <Navigate to="/station" replace />
+                )
+              }
+            />
+            <Route
+              path="/map"
+              element={
+                isAdmin ? (
+                  <AdminDashboard onCoverageCountChange={setUncoveredCount} />
+                ) : (
+                  <Navigate to="/station" replace />
+                )
+              }
+            />
+            <Route
+              path="/admin"
+              element={<Navigate to={isAdmin ? "/dashboard" : "/station"} replace />}
+            />
+            <Route
+              path="/station"
+              element={
+                <StationOverviewPage
+                  user={user}
+                  onCoverageCountChange={setUncoveredCount}
+                />
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProfilePage
+                  user={user}
+                  onLogout={handleLogout}
+                  onUserUpdated={(u) => setUser(u)}
+                />
+              }
+            />
+            <Route path="*" element={<Navigate to={defaultHome(user)} replace />} />
+          </Route>
+        ) : (
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        )}
       </Routes>
     </BrowserRouter>
   );

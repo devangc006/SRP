@@ -4,11 +4,17 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from ..auth import assert_unit_access, get_current_unit
+from ..auth import (
+    assert_unit_access,
+    can_view_zone,
+    get_current_unit,
+    is_city_wide_viewer,
+    is_supervisor_unit,
+)
 from ..config import get_settings
 from ..dependencies import get_runtime
 from ..runtime import TacticalRuntime
-from ..schemas import TelemetryIn, UnitRegisterKeyIn
+from ..schemas import DutyStatusUpdateIn, TelemetryIn, UnitRegisterKeyIn
 from ..visibility_filter import filter_peers_for_officer
 
 router = APIRouter(prefix="/api/v1", tags=["Units & Telemetry"])
@@ -23,10 +29,66 @@ async def list_zones(runtime: TacticalRuntime = Depends(get_runtime)):
     return {"zones": await runtime.repo.list_zones()}
 
 
-@router.get("/units", summary="List all seeded Kochi units with latest positions")
-async def list_units(runtime: TacticalRuntime = Depends(get_runtime)):
-    units = await runtime.repo.list_units_with_positions()
+@router.get("/units", summary="List Kochi units with latest positions (scoped by role/zone)")
+async def list_units(
+    zone_id: Optional[str] = None,
+    station_id: Optional[str] = None,
+    runtime: TacticalRuntime = Depends(get_runtime),
+    current_unit: Optional[dict] = Depends(get_current_unit),
+):
+    effective_zone = zone_id
+    if current_unit is not None:
+        if is_city_wide_viewer(current_unit):
+            effective_zone = zone_id
+        elif is_supervisor_unit(current_unit):
+            if zone_id and not can_view_zone(current_unit, zone_id):
+                raise HTTPException(status_code=403, detail="Forbidden: cannot access another zone's units")
+            effective_zone = str(current_unit["zone_id"])
+        else:
+            # Field officers only see themselves via /units
+            self_unit = await runtime.repo.get_unit(current_unit["unit_id"])
+            return {"units": [self_unit] if self_unit else []}
+
+    units = await runtime.repo.list_units_with_positions(zone_id=effective_zone)
+    if station_id:
+        units = [u for u in units if str(u.get("station_id")) == station_id]
     return {"units": units}
+
+
+@router.patch("/units/{unit_id}/duty-status", summary="Update unit patrol/reserve/off-duty status")
+async def update_duty_status(
+    unit_id: str,
+    body: DutyStatusUpdateIn,
+    runtime: TacticalRuntime = Depends(get_runtime),
+    current_unit: Optional[dict] = Depends(get_current_unit),
+):
+    target = await runtime.repo.get_unit(unit_id)
+    if not target:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    if current_unit is not None:
+        allowed = (
+            is_city_wide_viewer(current_unit)
+            or current_unit["unit_id"] == unit_id
+            or (is_supervisor_unit(current_unit) and str(current_unit["zone_id"]) == str(target["zone_id"]))
+        )
+        if not allowed:
+            raise HTTPException(status_code=403, detail="Forbidden: cannot update this unit's duty status")
+
+    active_op = await runtime.repo.get_active_operation_for_unit(unit_id)
+    if active_op and body.duty_status.value != "ON_OPERATION":
+        raise HTTPException(
+            status_code=409,
+            detail="Unit is assigned to an active operation. Complete/cancel the operation before changing duty status.",
+        )
+
+    await runtime.repo.update_unit_duty_status(unit_id, body.duty_status.value)
+    await runtime.broadcast_coverage_update(highlight_new=False)
+    await runtime.ws_manager.broadcast(
+        f"zone:{target['zone_id']}",
+        "unit_duty_updated",
+        {"unit_id": unit_id, "duty_status": body.duty_status.value, "zone_id": target["zone_id"]},
+    )
+    return {"unit_id": unit_id, "duty_status": body.duty_status.value}
 
 
 @router.post("/units/telemetry", summary="Ingest unit GPS telemetry frame (5-10s cadence)")

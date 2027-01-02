@@ -43,3 +43,7 @@ recorder/android/captures/
 recorder/android/gradlew.bat.bak
 *.apk
 *.aab
+
+# --- IDE / Local Workspace ---
+workspace.xml
+

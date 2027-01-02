@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import httpx
+from shapely import prepare
 from shapely.geometry import LineString, box
 
 from .config import get_settings
@@ -63,6 +64,10 @@ KOCHI_CORRIDORS: dict[str, dict[str, Any]] = {
         "off_peak_speed_kmh": 45.0,
     },
 }
+
+_CORRIDOR_BOXES = {cid: box(*cfg["bbox"]) for cid, cfg in KOCHI_CORRIDORS.items()}
+for _geom in _CORRIDOR_BOXES.values():
+    prepare(_geom)
 
 
 class TrafficPoller:
@@ -283,8 +288,8 @@ class TrafficPoller:
             if len(pts) < 2:
                 continue
             line = LineString(pts)
-            for cid, cfg in KOCHI_CORRIDORS.items():
-                if line.intersects(box(*cfg["bbox"])):
+            for cid, corridor_box in _CORRIDOR_BOXES.items():
+                if line.intersects(corridor_box):
                     buckets[cid].append((cur_kmh, free_kmh))
 
         for cid, cfg in KOCHI_CORRIDORS.items():
@@ -315,7 +320,7 @@ class TrafficPoller:
         hit_factors: list[float] = []
         hit_ids: list[str] = []
         for cid, corridor in self.corridors.items():
-            if line.intersects(box(*corridor.bbox)):
+            if line.intersects(_CORRIDOR_BOXES[cid]):
                 hit_factors.append(corridor.congestion_factor)
                 hit_ids.append(cid)
 

@@ -114,23 +114,29 @@ async def run_migrations() -> None:
 
 
 def _split_sql_statements(sql_text: str) -> list[str]:
-    """Split SQL script into executable statements outside single-quoted string literals."""
+    """Split SQL script into executable statements outside single-quoted and $$ dollar-quoted blocks."""
     lines = [line for line in sql_text.splitlines() if not line.strip().startswith("--")]
     cleaned = "\n".join(lines)
     statements: list[str] = []
     buf: list[str] = []
     in_quote = False
+    in_dollar = False
     i = 0
     while i < len(cleaned):
         ch = cleaned[i]
-        if ch == "'":
+        if not in_quote and cleaned[i : i + 2] == "$$":
+            buf.append("$$")
+            in_dollar = not in_dollar
+            i += 2
+            continue
+        if ch == "'" and not in_dollar:
             buf.append(ch)
             if in_quote and i + 1 < len(cleaned) and cleaned[i + 1] == "'":
                 buf.append("'")
                 i += 2
                 continue
             in_quote = not in_quote
-        elif ch == ";" and not in_quote:
+        elif ch == ";" and not in_quote and not in_dollar:
             stmt = "".join(buf).strip()
             if stmt:
                 statements.append(stmt)

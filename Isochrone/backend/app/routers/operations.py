@@ -15,6 +15,7 @@ from ..schemas import (
     OperationCreate,
     OperationRelocate,
     OperationStateOut,
+    OperationStatusUpdateIn,
     UnitState,
 )
 from ..visibility_filter import filter_units_for_supervisor
@@ -66,6 +67,19 @@ async def get_operation(
         effective_zone = str(current_unit["zone_id"])
     state.units = filter_units_for_supervisor(effective_rank, effective_zone, state.units)
     return state
+
+
+@router.patch("/{op_id}/status", summary="Update operation status (ACTIVE/PAUSED/COMPLETED/CANCELLED)")
+async def update_operation_status(
+    op_id: str,
+    body: OperationStatusUpdateIn,
+    runtime: TacticalRuntime = Depends(get_runtime),
+    _admin: Optional[dict] = Depends(require_admin),
+):
+    updated = await runtime.update_operation_status(op_id, body.status)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Operation not found")
+    return {"id": op_id, "status": updated["status"]}
 
 
 @router.put("/{op_id}/relocate", response_model=OperationStateOut, summary="Relocate rendezvous destination or deadline")
@@ -203,7 +217,6 @@ async def mock_tee_sign(
     current_unit: Optional[dict] = Depends(get_current_unit),
 ):
     assert_unit_access(current_unit, unit_id)
-    _ = op_id
     sig_b64, pub_pem = runtime.state_machine.mock_tee.sign_nonce(unit_id, body.nonce)
     await runtime.repo.register_unit_key(unit_id, pub_pem)
     return MockTeeSignOut(nonce=body.nonce, signature_b64=sig_b64, public_key_pem=pub_pem)

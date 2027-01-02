@@ -17,6 +17,20 @@ class OsrmClient:
         self.car_url = (car_url or settings.osrm_car_url).rstrip("/")
         self.foot_url = (foot_url or settings.osrm_foot_url).rstrip("/")
         self.timeout_s = timeout_s
+        self._client: Optional[httpx.AsyncClient] = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout_s,
+                limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     def _base(self, profile: str) -> str:
         return self.foot_url if profile == "foot" else self.car_url
@@ -34,10 +48,9 @@ class OsrmClient:
         url = f"{self._base(profile)}/route/v1/{profile}/{coords_str}"
         params = {"overview": "full", "geometries": "geojson"}
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-                resp = await client.get(url, params=params)
-                resp.raise_for_status()
-                data = resp.json()
+            resp = await self._get_client().get(url, params=params)
+            resp.raise_for_status()
+            data = resp.json()
         except Exception:
             return None
 
@@ -71,10 +84,9 @@ class OsrmClient:
         params = {"sources": src_idx, "destinations": dst_idx, "annotations": "duration"}
 
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-                resp = await client.get(url, params=params)
-                resp.raise_for_status()
-                data = resp.json()
+            resp = await self._get_client().get(url, params=params)
+            resp.raise_for_status()
+            data = resp.json()
         except Exception:
             return None
 

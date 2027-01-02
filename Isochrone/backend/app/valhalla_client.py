@@ -1,4 +1,5 @@
 from typing import Any, Optional
+
 import httpx
 
 from .config import get_settings
@@ -39,6 +40,20 @@ class ValhallaClient:
         settings = get_settings()
         self.base_url = (base_url or settings.valhalla_url).rstrip("/")
         self.timeout_s = timeout_s
+        self._client: Optional[httpx.AsyncClient] = None
+
+    def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None or self._client.is_closed:
+            self._client = httpx.AsyncClient(
+                timeout=self.timeout_s,
+                limits=httpx.Limits(max_connections=32, max_keepalive_connections=16),
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None and not self._client.is_closed:
+            await self._client.aclose()
+            self._client = None
 
     @staticmethod
     def _costing(profile: str) -> str:
@@ -62,10 +77,9 @@ class ValhallaClient:
             "units": "kilometers",
         }
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-                resp = await client.post(f"{self.base_url}/route", json=payload)
-                resp.raise_for_status()
-                data = resp.json()
+            resp = await self._get_client().post(f"{self.base_url}/route", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
         except Exception:
             return None
 
@@ -107,16 +121,48 @@ class ValhallaClient:
             "costing": self._costing(profile),
         }
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-                resp = await client.post(f"{self.base_url}/sources_to_targets", json=payload)
-                resp.raise_for_status()
-                data = resp.json()
+            resp = await self._get_client().post(f"{self.base_url}/sources_to_targets", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
         except Exception:
             return None
 
         matrix: list[list[Optional[float]]] = []
         for row in data.get("sources_to_targets", []):
             matrix.append([cell.get("time") if cell else None for cell in row])
+        return matrix
+
+    async def sources_to_targets_matrix(
+        self,
+        sources: list[tuple[float, float]],
+        targets: list[tuple[float, float]],
+        profile: str = "car",
+    ) -> Optional[list[list[Optional[tuple[float, float]]]]]:
+        """Compute (time_s, distance_m) matrix using Valhalla /sources_to_targets."""
+        if not sources or not targets:
+            return []
+        payload = {
+            "sources": [{"lat": lat, "lon": lon} for lat, lon in sources],
+            "targets": [{"lat": lat, "lon": lon} for lat, lon in targets],
+            "costing": self._costing(profile),
+            "units": "kilometers",
+        }
+        try:
+            resp = await self._get_client().post(f"{self.base_url}/sources_to_targets", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
+        except Exception:
+            return None
+
+        matrix: list[list[Optional[tuple[float, float]]]] = []
+        for row in data.get("sources_to_targets", []):
+            out_row: list[Optional[tuple[float, float]]] = []
+            for cell in row:
+                if cell and cell.get("time") is not None:
+                    out_row.append((float(cell["time"]), float(cell.get("distance", 0.0)) * 1000.0))
+                else:
+                    out_row.append(None)
+            matrix.append(out_row)
         return matrix
 
     async def reverse_isochrone(
@@ -137,10 +183,9 @@ class ValhallaClient:
             "generalize": 25,
         }
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-                resp = await client.post(f"{self.base_url}/isochrone", json=payload)
-                resp.raise_for_status()
-                data = resp.json()
+            resp = await self._get_client().post(f"{self.base_url}/isochrone", json=payload)
+            resp.raise_for_status()
+            data = resp.json()
         except Exception:
             return None
 

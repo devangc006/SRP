@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
 import {
   Activity,
   AlertTriangle,
   Crosshair,
-  LogOut,
   Play,
-  Radio,
   RefreshCw,
+  ShieldAlert,
   Sliders,
   Square,
   Wifi,
@@ -15,11 +15,18 @@ import { api, wsUrl } from "../api/client";
 import { formatAge, formatEta, StatusBadge } from "../components/StatusBadge";
 import { TacticalMap } from "../components/TacticalMap";
 
-export function AdminDashboard({ user, onLogout }) {
+export function AdminDashboard({ onCoverageCountChange }) {
+  const { opId: routeOpId } = useParams();
   const [units, setUnits] = useState([]);
   const [activeOp, setActiveOp] = useState(null);
+  const [coverage, setCoverage] = useState(null);
   const [traffic, setTraffic] = useState(null);
   const [simRunning, setSimRunning] = useState(false);
+  const [showBeats, setShowBeats] = useState(true);
+  const [showVacuum, setShowVacuum] = useState(true);
+  const [highlightVacuum, setHighlightVacuum] = useState(false);
+  const [shiftBusyKey, setShiftBusyKey] = useState("");
+  const pulseTimerRef = useRef(null);
 
   // Operation builder form
   const [title, setTitle] = useState("Operation Malabar Containment");
@@ -38,16 +45,37 @@ export function AdminDashboard({ user, onLogout }) {
     const timers = corridorTimersRef.current;
     return () => {
       Object.values(timers).forEach((t) => clearTimeout(t));
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
     };
   }, []);
 
+  const triggerVacuumPulse = useCallback(() => {
+    setShowVacuum(true);
+    setHighlightVacuum(true);
+    if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current);
+    pulseTimerRef.current = setTimeout(() => setHighlightVacuum(false), 12000);
+  }, []);
+
+  const loadCoverage = useCallback(async () => {
+    try {
+      const cov = await api.getCoverage("", true);
+      setCoverage(cov);
+      if (onCoverageCountChange) {
+        onCoverageCountChange(cov?.uncovered_beats || 0);
+      }
+    } catch {
+      // ignore transient coverage errors
+    }
+  }, [onCoverageCountChange]);
+
   async function loadInitial() {
     try {
-      const [uRes, oRes, tRes, sRes] = await Promise.all([
+      const [uRes, oRes, tRes, sRes, cRes] = await Promise.all([
         api.getUnits(),
-        api.getOperations(true),
+        api.getOperations(false),
         api.getTraffic(),
         api.getSimulator(),
+        api.getCoverage("", true),
       ]);
       const allUnits = uRes.units || [];
       setUnits(allUnits);
@@ -56,10 +84,17 @@ export function AdminDashboard({ user, onLogout }) {
       );
       setTraffic(tRes);
       setSimRunning(Boolean(sRes.running));
+      setCoverage(cRes);
+      if (onCoverageCountChange) {
+        onCoverageCountChange(cRes?.uncovered_beats || 0);
+      }
 
       const ops = oRes.operations || [];
-      if (ops.length > 0) {
-        const state = await api.getOperation(ops[0].id, "Admin");
+      const targetOp = routeOpId
+        ? ops.find((o) => o.id === routeOpId)
+        : ops.find((o) => o.status === "ACTIVE") || ops[0];
+      if (targetOp) {
+        const state = await api.getOperation(targetOp.id, "Admin");
         setActiveOp(state);
         setDestLat(state.dest_lat);
         setDestLon(state.dest_lon);
@@ -71,7 +106,45 @@ export function AdminDashboard({ user, onLogout }) {
 
   useEffect(() => {
     loadInitial();
-  }, []);
+  }, [routeOpId]);
+
+  // Live Coverage Vacuum WebSocket
+  useEffect(() => {
+    let disposed = false;
+    let sock = null;
+    let reconnectTimer = null;
+
+    function connect() {
+      if (disposed) return;
+      sock = new WebSocket(wsUrl("/ws/v1/coverage"));
+      sock.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          if ((msg.event === "coverage_snapshot" || msg.event === "coverage_updated") && msg.payload) {
+            setCoverage(msg.payload);
+            if (onCoverageCountChange) {
+              onCoverageCountChange(msg.payload.uncovered_beats || 0);
+            }
+            if (msg.payload.highlight_new && msg.payload.uncovered_beats > 0) {
+              triggerVacuumPulse();
+            }
+          }
+        } catch {
+          // ignore
+        }
+      };
+      sock.onclose = () => {
+        if (!disposed) reconnectTimer = setTimeout(connect, 4000);
+      };
+    }
+
+    connect();
+    return () => {
+      disposed = true;
+      clearTimeout(reconnectTimer);
+      if (sock) sock.close();
+    };
+  }, [onCoverageCountChange, triggerVacuumPulse]);
 
   // Subscribe to operation WebSocket with reconnect; only poll operation when WS is down.
   useEffect(() => {
@@ -81,6 +154,17 @@ export function AdminDashboard({ user, onLogout }) {
     let wsOpen = false;
     let sock = null;
     let reconnectTimer = null;
+    let refetchTimer = null;
+
+    function scheduleOpRefetch() {
+      if (refetchTimer || disposed) return;
+      refetchTimer = setTimeout(() => {
+        refetchTimer = null;
+        if (!disposed) {
+          api.getOperation(opId, "Admin").then(setActiveOp).catch(() => {});
+        }
+      }, 400);
+    }
 
     function connect() {
       if (disposed) return;
@@ -95,8 +179,13 @@ export function AdminDashboard({ user, onLogout }) {
           const msg = JSON.parse(evt.data);
           if (msg.event === "operation_snapshot" || msg.event === "operation_updated") {
             setActiveOp(msg.payload);
-          } else {
-            api.getOperation(opId, "Admin").then(setActiveOp).catch(() => {});
+          } else if (msg.event === "coverage_updated" && msg.payload) {
+            setCoverage(msg.payload);
+            if (onCoverageCountChange) {
+              onCoverageCountChange(msg.payload.uncovered_beats || 0);
+            }
+          } else if (msg.event !== "operation_created") {
+            scheduleOpRefetch();
           }
         } catch {
           // ignore parse errors
@@ -138,11 +227,12 @@ export function AdminDashboard({ user, onLogout }) {
     return () => {
       disposed = true;
       clearTimeout(reconnectTimer);
+      clearTimeout(refetchTimer);
       clearInterval(opFallbackTimer);
       clearInterval(trafficTimer);
       if (sock) sock.close();
     };
-  }, [activeOp?.id]);
+  }, [activeOp?.id, onCoverageCountChange]);
 
   async function handleCreateOrRelocate(isRelocate = false) {
     setBusy(true);
@@ -156,6 +246,8 @@ export function AdminDashboard({ user, onLogout }) {
           unit_ids: selectedUnitIds,
         });
         setActiveOp(state);
+        await loadCoverage();
+        triggerVacuumPulse();
       } else {
         const state = await api.createOperation({
           title,
@@ -166,6 +258,8 @@ export function AdminDashboard({ user, onLogout }) {
           routing_profile: profile,
         });
         setActiveOp(state);
+        await loadCoverage();
+        triggerVacuumPulse();
       }
     } catch (err) {
       setErrorMsg(err.message);
@@ -272,58 +366,109 @@ export function AdminDashboard({ user, onLogout }) {
     return units;
   }, [activeOp, units]);
 
+  async function handleShiftReserve(beatId, unitId) {
+    const key = `${beatId}:${unitId}`;
+    setShiftBusyKey(key);
+    setErrorMsg("");
+    try {
+      const res = await api.assignReserve(beatId, unitId, activeOp?.id || null);
+      if (res?.coverage) {
+        setCoverage(res.coverage);
+        if (onCoverageCountChange) {
+          onCoverageCountChange(res.coverage.uncovered_beats || 0);
+        }
+      } else {
+        await loadCoverage();
+      }
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setShiftBusyKey("");
+    }
+  }
+
+  async function handleReleaseCover(beatId) {
+    setShiftBusyKey(`rel:${beatId}`);
+    setErrorMsg("");
+    try {
+      const res = await api.releaseCover(beatId);
+      if (res?.coverage) {
+        setCoverage(res.coverage);
+        if (onCoverageCountChange) {
+          onCoverageCountChange(res.coverage.uncovered_beats || 0);
+        }
+      } else {
+        await loadCoverage();
+      }
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setShiftBusyKey("");
+    }
+  }
+
+  const uncoveredBeats = useMemo(
+    () => (coverage?.beats || []).filter((b) => !b.covered),
+    [coverage]
+  );
+
+  const coveredByReserveBeats = useMemo(
+    () => (coverage?.beats || []).filter((b) => b.covering_unit_id),
+    [coverage]
+  );
+
   const connectedCount = activeOp?.summary?.connected_ws_units ?? 0;
 
   return (
-    <div className="min-h-screen bg-tactical-bg text-slate-100">
-      {/* Top Command Header */}
-      <header className="border-b border-tactical-border bg-tactical-surface px-4 py-3">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md border border-cyan-500/40 bg-cyan-500/10 text-cyan-300">
-              <Radio className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-sm font-bold uppercase tracking-wider text-slate-100">
-                Kochi City Police — Tactical Convergence Command
-              </h1>
-              <p className="text-xs font-mono text-slate-400">
-                Pillar 2 Dynamic Isochrone Engine • {traffic?.source_label || "SIMULATED"}
-              </p>
-            </div>
+    <div className="min-h-full bg-tactical-bg text-slate-100">
+      {/* Compact Tactical Status Bar */}
+      <div className="border-b border-tactical-border bg-tactical-surface/80 px-4 py-2.5">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2.5">
+          <div>
+            <h1 className="text-sm font-bold uppercase tracking-wider text-slate-100">
+              Tactical Convergence Map
+              {activeOp?.title ? ` — ${activeOp.title}` : ""}
+            </h1>
+            <p className="font-mono text-[11px] text-slate-400">
+              Traffic: {traffic?.source_label || "SIMULATED"} • Coverage: {coverage?.coverage_pct ?? 100}% ({coverage?.covered_beats ?? 0}/{coverage?.total_beats ?? 0} beats)
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-mono font-semibold text-emerald-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex cursor-pointer items-center gap-1.5 rounded border border-tactical-border bg-tactical-bg px-2.5 py-1 font-mono text-[11px] text-slate-300">
+              <input
+                type="checkbox"
+                checked={showBeats}
+                onChange={(e) => setShowBeats(e.target.checked)}
+              />
+              Beats
+            </label>
+            <label
+              className={`flex cursor-pointer items-center gap-1.5 rounded border px-2.5 py-1 font-mono text-[11px] ${
+                uncoveredBeats.length > 0
+                  ? "border-red-500/50 bg-red-500/15 text-red-200"
+                  : "border-tactical-border bg-tactical-bg text-slate-300"
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={showVacuum}
+                onChange={(e) => setShowVacuum(e.target.checked)}
+              />
+              Coverage Vacuum ({uncoveredBeats.length})
+            </label>
+            <div className="flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-300">
               <Wifi className="h-3.5 w-3.5" />
-              Connected Units: {connectedCount} Online
+              {connectedCount} WS Online
             </div>
-
             {activeOp?.summary && (
-              <div className="rounded-md border border-tactical-border bg-tactical-bg px-3 py-1.5 text-xs font-mono text-slate-200">
+              <div className="rounded-md border border-tactical-border bg-tactical-bg px-2.5 py-1 font-mono text-[11px] text-slate-200">
                 {activeOp.summary.summary_text}
               </div>
             )}
-
-            {user && (
-              <div className="rounded-md border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-mono text-cyan-200">
-                {user.badge_no} • {user.rank}
-              </div>
-            )}
-
-            {onLogout && (
-              <button
-                type="button"
-                onClick={onLogout}
-                className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                Sign Out
-              </button>
-            )}
           </div>
         </div>
-      </header>
+      </div>
 
       {errorMsg && (
         <div className="mx-auto mt-3 max-w-[1600px] px-4">
@@ -606,9 +751,132 @@ export function AdminDashboard({ user, onLogout }) {
             isochroneGeojson={activeOp?.isochrone_geojson}
             euclideanGeojson={activeOp?.euclidean_circle_geojson}
             showEuclidean={showEuclidean}
+            beatsGeojson={coverage?.beats_geojson}
+            showBeats={showBeats}
+            coverageVacuumGeojson={coverage?.vacuum_geojson}
+            showVacuum={showVacuum}
+            highlightVacuum={highlightVacuum}
             units={displayedUnits}
             onMapClick={dropPinMode ? handleMapClick : undefined}
           />
+
+          {/* Coverage Vacuum Drawer & Reserve Shift Recommendations */}
+          {(uncoveredBeats.length > 0 || coveredByReserveBeats.length > 0) && (
+            <div className="rounded-lg border border-red-500/40 bg-tactical-surface p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-300">
+                  <ShieldAlert className="h-4 w-4 text-red-400" />
+                  Coverage Vacuum & Reserve Pre-Positioning ({uncoveredBeats.length} Uncovered)
+                </h2>
+                <button
+                  type="button"
+                  onClick={loadCoverage}
+                  className="font-mono text-[11px] text-cyan-400 hover:underline"
+                >
+                  Recompute Coverage
+                </button>
+              </div>
+
+              {uncoveredBeats.length > 0 && (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {uncoveredBeats.map((b) => (
+                    <div
+                      key={b.id}
+                      className="rounded-md border border-red-500/30 bg-red-500/5 p-3 text-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-slate-100">{b.name}</div>
+                          <div className="mt-0.5 font-mono text-[10px] text-slate-400">
+                            {b.zone_id} • {b.area_km2} km² • Priority {b.priority}
+                          </div>
+                        </div>
+                        <span className="rounded border border-red-400/50 bg-red-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-red-200">
+                          UNPATROLLED
+                        </span>
+                      </div>
+
+                      {b.pulled_unit_callsigns?.length > 0 && (
+                        <div className="mt-1.5 font-mono text-[10px] text-amber-300">
+                          Pulled: {b.pulled_unit_callsigns.join(", ")}
+                        </div>
+                      )}
+
+                      <div className="mt-2.5 space-y-1.5">
+                        <div className="font-mono text-[10px] uppercase text-slate-400">
+                          Nearest Reserve / Surplus Units
+                        </div>
+                        {(b.recommendations || []).length === 0 ? (
+                          <div className="font-mono text-[10px] text-slate-500">
+                            No unassigned online units available right now.
+                          </div>
+                        ) : (
+                          b.recommendations.map((rec) => {
+                            const key = `${b.id}:${rec.unit_id}`;
+                            return (
+                              <div
+                                key={rec.unit_id}
+                                className="flex items-center justify-between gap-2 rounded border border-tactical-border bg-tactical-bg/80 px-2.5 py-1.5"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-slate-100">
+                                    <span>{rec.callsign}</span>
+                                    <span className="rounded bg-cyan-500/15 px-1 text-[9px] text-cyan-300">
+                                      {rec.duty_status}
+                                    </span>
+                                    {rec.would_leave_beat_empty && (
+                                      <span className="rounded bg-amber-500/20 px-1 text-[9px] text-amber-300">
+                                        Leaves beat empty
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="font-mono text-[10px] text-slate-400">
+                                    ETA {formatEta(rec.eta_s)} • {(rec.distance_m / 1000).toFixed(1)} km ({rec.source})
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={shiftBusyKey === key}
+                                  onClick={() => handleShiftReserve(b.id, rec.unit_id)}
+                                  className="shrink-0 rounded bg-cyan-600 px-2 py-1 font-mono text-[10px] font-semibold text-white hover:bg-cyan-500 disabled:opacity-50"
+                                >
+                                  {shiftBusyKey === key ? "Shifting..." : "Shift Reserve"}
+                                </button>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {coveredByReserveBeats.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-tactical-border/70 pt-3">
+                  <span className="font-mono text-[10px] uppercase text-slate-400">
+                    Active Temporary Cover:
+                  </span>
+                  {coveredByReserveBeats.map((b) => (
+                    <span
+                      key={b.id}
+                      className="inline-flex items-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 font-mono text-[10px] text-cyan-200"
+                    >
+                      {b.covering_unit_callsign} → {b.id}
+                      <button
+                        type="button"
+                        disabled={shiftBusyKey === `rel:${b.id}`}
+                        onClick={() => handleReleaseCover(b.id)}
+                        className="ml-1 text-red-300 hover:underline"
+                      >
+                        Release
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Live Unit Convergence Roster */}
           <div className="rounded-lg border border-tactical-border bg-tactical-surface p-4">

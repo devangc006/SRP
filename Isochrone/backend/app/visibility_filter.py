@@ -2,7 +2,7 @@ from typing import Optional
 
 from .schemas import PeerSnapshotOut, UnitSnapshotOut
 
-SUPERVISORY_RANKS = {"SI", "CI", "ACP", "DCP", "ADMIN", "Admin"}
+SUPERVISORY_RANKS = {"SI", "CI", "ACP", "DCP", "ADMIN"}
 
 # ~75 meters quantization step at Kochi latitude (~10 deg N):
 # 0.00068 deg * 111,320 m/deg ~= 75.7 m
@@ -57,8 +57,6 @@ def filter_peers_for_officer(
             continue
         if unit.state is None:
             continue
-        # Must belong to the active operation (already scoped) and optionally same zone/op
-        _ = viewer_zone_id  # same active operation grants tactical peer awareness
         peers.append(
             PeerSnapshotOut(
                 unit_id=unit.unit_id,

@@ -156,6 +156,10 @@ class ConvergenceStateMachine:
     def issue_arrival_nonce(self, operation_id: str, unit_id: str) -> NonceChallenge:
         settings = get_settings()
         now = datetime.now(timezone.utc)
+        # Prune expired or consumed nonces to prevent unbounded memory growth.
+        stale = [k for k, v in self._nonces.items() if v.used or now > v.expires_at]
+        for k in stale:
+            self._nonces.pop(k, None)
         nonce = secrets.token_urlsafe(32)
         challenge = NonceChallenge(
             nonce=nonce,

@@ -16,3 +16,19 @@ body {
 .tactical-tiles {
   filter: brightness(0.75) invert(1) contrast(1.1) hue-rotate(195deg) saturate(0.35);
 }
+
+/* Highlight animation when a Coverage Vacuum opens */
+@keyframes vacuumPulse {
+  0%, 100% {
+    fill-opacity: 0.24;
+    stroke-opacity: 0.9;
+  }
+  50% {
+    fill-opacity: 0.48;
+    stroke-opacity: 1;
+  }
+}
+
+.coverage-vacuum-pulse path {
+  animation: vacuumPulse 1.4s ease-in-out infinite;
+}

@@ -58,4 +58,7 @@ async def reset_traffic(
     runtime.traffic_poller.clear_overrides()
     for op in await runtime.repo.list_operations(active_only=True):
         await runtime.recompute_operation(op["id"])
+        state = await runtime.build_operation_state(op["id"])
+        if state:
+            await runtime.ws_manager.broadcast(f"op:{op['id']}", "operation_updated", state.model_dump(mode="json"))
     return runtime.traffic_poller.snapshot()
